@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0e1116" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PC Remote" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+  <title>PC Remote</title>
+</head>
+<body>
+  <!-- Вход -->
+  <section id="login" class="login hidden">
+    <div class="login-card">
+      <div class="logo">⌘</div>
+      <h1>PC Remote</h1>
+      <p>Открой ссылку или QR-код из окна программы на компьютере. Или вставь ссылку сюда:</p>
+      <input id="login-input" placeholder="https://…/#token=…" autocomplete="off" />
+      <button id="login-btn" class="btn primary">Войти</button>
+    </div>
+  </section>
+
+  <!-- Основное приложение -->
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <button id="back-btn" class="icon-btn hidden" aria-label="Назад">‹</button>
+      <h2 id="title">Чаты</h2>
+      <span id="conn" class="conn" title="Связь с ПК"></span>
+      <button id="approvals-btn" class="approvals-btn hidden"><span id="approvals-count">0</span> ждут</button>
+    </header>
+
+    <main>
+      <!-- Чаты -->
+      <section id="view-chats" class="view">
+        <div class="new-chat">
+          <button class="btn agent claude" data-new="claude"><b>Claude</b><small>Claude Code</small></button>
+          <button class="btn agent codex" data-new="codex"><b>Codex</b><small>OpenAI</small></button>
+        </div>
+        <div id="sessions" class="list"></div>
+      </section>
+
+      <!-- Один чат -->
+      <section id="view-chat" class="view hidden">
+        <div id="messages" class="messages"></div>
+        <div id="typing" class="typing hidden"><span></span><span></span><span></span> работает…</div>
+        <form id="composer" class="composer">
+          <textarea id="msg-input" rows="1" placeholder="Напиши, что сделать на компьютере…"></textarea>
+          <button type="button" id="stop-btn" class="btn danger hidden">Стоп</button>
+          <button type="submit" id="send-btn" class="btn primary">➤</button>
+        </form>
+      </section>
+
+      <!-- Экран -->
+      <section id="view-screen" class="view hidden">
+        <div class="screen-tools">
+          <div class="seg" id="mode-seg">
+            <button data-mode="tap" class="on">Клик</button>
+            <button data-mode="drag">Тянуть</button>
+            <button data-mode="scroll">Скролл</button>
+          </div>
+          <div class="seg" id="zoom-seg">
+            <button data-zoom="1" class="on">1×</button>
+            <button data-zoom="2">2×</button>
+            <button data-zoom="3">3×</button>
+          </div>
+          <button id="kbd-btn" class="icon-btn" title="Клавиатура">⌨</button>
+          <button id="shot-btn" class="icon-btn" title="Скриншот">📷</button>
+          <button id="full-btn" class="icon-btn" title="Во весь экран">⛶</button>
+        </div>
+        <div id="screen-wrap" class="screen-wrap">
+          <img id="screen-img" alt="" draggable="false" />
+          <div id="screen-msg" class="screen-msg">Подключаюсь к экрану…</div>
+        </div>
+        <div id="kbd" class="kbd hidden">
+          <form id="type-form" class="type-row">
+            <input id="type-input" placeholder="Текст для ввода на ПК" autocomplete="off" autocapitalize="off" />
+            <button class="btn primary">Ввести</button>
+          </form>
+          <div class="keys">
+            <button data-keys="escape">Esc</button><button data-keys="tab">Tab</button><button data-keys="enter">Enter</button>
+            <button data-keys="backspace">⌫</button><button data-keys="delete">Del</button><button data-keys="win">Win</button>
+            <button data-keys="alt+tab">Alt+Tab</button><button data-keys="ctrl+c">Ctrl+C</button><button data-keys="ctrl+v">Ctrl+V</button>
+            <button data-keys="ctrl+z">Ctrl+Z</button><button data-keys="ctrl+a">Ctrl+A</button><button data-keys="alt+f4">Alt+F4</button>
+            <button data-keys="left">←</button><button data-keys="up">↑</button><button data-keys="down">↓</button>
+            <button data-keys="right">→</button><button data-keys="space">Space</button><button data-keys="f11">F11</button>
+            <button data-keys="win+d">Win+D</button><button data-keys="ctrl+shift+escape">Диспетчер</button><button data-scroll="-5">Скролл ▲</button>
+            <button data-scroll="5">Скролл ▼</button><button data-click="right">ПКМ</button><button data-keys="ctrl+w">Ctrl+W</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Игры -->
+      <section id="view-games" class="view hidden">
+        <div class="row-actions">
+          <button class="btn" data-steam="">Открыть Steam</button>
+          <button class="btn" data-steam="bigpicture">Big Picture</button>
+          <button class="btn" id="games-refresh">⟳</button>
+        </div>
+        <p class="hint">Игра запускается на ПК. Смотреть и играть с телефона без задержки — через Moonlight (см. README).
+          Для простых игр подойдёт и вкладка «Экран».</p>
+        <input id="games-search" class="search" placeholder="Поиск игры" />
+        <div id="games" class="games"></div>
+      </section>
+
+      <!-- ПК -->
+      <section id="view-pc" class="view hidden">
+        <div class="card" id="sysinfo">…</div>
+
+        <div class="card">
+          <h3>Звук и медиа</h3>
+          <input type="range" id="volume" min="0" max="100" step="5" value="50" />
+          <div class="grid4">
+            <button class="btn" data-act="volume_down">🔉</button>
+            <button class="btn" data-act="mute">🔇</button>
+            <button class="btn" data-act="volume_up">🔊</button>
+            <button class="btn" data-act="play_pause">⏯</button>
+            <button class="btn" data-act="prev_track">⏮</button>
+            <button class="btn" data-act="next_track">⏭</button>
+            <button class="btn" data-act="show_desktop">Рабочий стол</button>
+            <button class="btn" data-act="task_manager">Диспетчер</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Питание</h3>
+          <div class="grid3">
+            <button class="btn" data-act="lock">🔒 Заблокировать</button>
+            <button class="btn" data-act="monitor_off">Выкл. монитор</button>
+            <button class="btn" data-act="sleep">💤 Сон</button>
+            <button class="btn danger" data-act="restart">Перезагрузка</button>
+            <button class="btn danger" data-act="shutdown">⏻ Выключить</button>
+            <button class="btn" data-act="cancel_shutdown">Отменить</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Буфер обмена</h3>
+          <textarea id="clip-text" rows="2" placeholder="Текст"></textarea>
+          <div class="grid2">
+            <button class="btn" id="clip-send">Отправить на ПК</button>
+            <button class="btn" id="clip-get">Взять с ПК</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Программы</h3>
+          <input id="apps-search" class="search" placeholder="Поиск программы" />
+          <div id="apps" class="list compact"></div>
+        </div>
+
+        <div class="card">
+          <h3>Настройки</h3>
+          <label>Папка для агентов по умолчанию<input id="set-workdir" /></label>
+          <label>Режим Codex
+            <select id="set-sandbox">
+              <option value="read-only">Только чтение</option>
+              <option value="workspace-write">Изменения в папке проекта (рекомендуется)</option>
+              <option value="danger-full-access">Полный доступ к ПК</option>
+            </select>
+          </label>
+          <label>Модель Claude (пусто = по умолчанию)<input id="set-claude-model" placeholder="например, opus" /></label>
+          <label>API-ключ Anthropic (необязательно)<input id="set-claude-key" type="password" placeholder="пусто = вход Claude Code на ПК" /></label>
+          <label>Модель Codex (пусто = по умолчанию)<input id="set-codex-model" /></label>
+          <label>Качество экрана
+            <select id="set-screen">
+              <option value="low">Экономно (быстрее на мобильном интернете)</option>
+              <option value="mid">Средне</option>
+              <option value="high">Чётко (Wi-Fi)</option>
+            </select>
+          </label>
+          <button class="btn primary" id="save-settings">Сохранить</button>
+          <hr />
+          <button class="btn" id="push-btn">🔔 Включить уведомления</button>
+          <button class="btn" id="push-test">Проверить уведомление</button>
+          <p class="hint" id="push-hint"></p>
+          <button class="btn danger" id="logout">Выйти на этом телефоне</button>
+        </div>
+      </section>
+
+      <!-- Файлы -->
+      <section id="view-files" class="view hidden">
+        <div class="row-actions">
+          <button class="btn" id="files-roots">Места</button>
+          <button class="btn" id="files-up">⬆ Вверх</button>
+          <label class="btn">⤒ Загрузить<input type="file" id="upload" multiple hidden /></label>
+        </div>
+        <div id="files-path" class="path"></div>
+        <div id="files" class="list compact"></div>
+      </section>
+    </main>
+
+    <nav class="tabs">
+      <button data-tab="chats" class="on"><i>💬</i>Чаты</button>
+      <button data-tab="screen"><i>🖥</i>Экран</button>
+      <button data-tab="games"><i>🎮</i>Игры</button>
+      <button data-tab="pc"><i>⚙️</i>ПК</button>
+      <button data-tab="files"><i>📁</i>Файлы</button>
+    </nav>
+  </div>
+
+  <!-- Подтверждения -->
+  <div id="approvals-sheet" class="sheet hidden">
+    <div class="sheet-body">
+      <div class="sheet-head"><h3>Нужно подтверждение</h3><button class="icon-btn" id="approvals-close">✕</button></div>
+      <div id="approvals-list"></div>
+    </div>
+  </div>
+
+  <!-- Диалог подтверждения / меню -->
+  <div id="dialog" class="sheet hidden">
+    <div class="sheet-body">
+      <h3 id="dialog-title"></h3>
+      <p id="dialog-text"></p>
+      <div id="dialog-buttons" class="dialog-buttons"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
