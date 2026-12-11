@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PC Remote" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" href="icon-192.png" />
   <link rel="stylesheet" href="style.css" />
   <title>PC Remote</title>
 </head>
@@ -20,11 +20,21 @@
     <div class="login-card">
       <div class="logo">⌘</div>
       <h1>PC Remote</h1>
-      <p>Открой ссылку или QR-код из окна программы на компьютере. Или вставь ссылку сюда:</p>
-      <input id="login-input" placeholder="https://…/#token=…" autocomplete="off" />
-      <button id="login-btn" class="btn primary">Войти</button>
+      <p>Запусти PC Remote на компьютере и отсканируй QR-код из его окна.</p>
+      <button id="scan-btn" class="btn primary">📷 Сканировать QR-код</button>
+      <p class="or">или вставь ссылку из окна программы</p>
+      <input id="login-input" placeholder="https://…/#d=…&token=…" autocomplete="off" />
+      <button id="login-btn" class="btn">Подключиться</button>
     </div>
   </section>
+
+  <!-- Сканер QR -->
+  <div id="scanner" class="scanner hidden">
+    <video id="scan-video" playsinline muted></video>
+    <div class="scan-frame"></div>
+    <p>Наведи камеру на QR-код в окне PC Remote на компьютере</p>
+    <button id="scan-close" class="btn">Отмена</button>
+  </div>
 
   <!-- Основное приложение -->
   <div id="app" class="hidden">
@@ -35,6 +45,7 @@
       <button id="approvals-btn" class="approvals-btn hidden"><span id="approvals-count">0</span> ждут</button>
     </header>
 
+    <div id="offline" class="offline hidden">Компьютер не в сети. Проверь, что он включён и PC Remote запущен.</div>
     <main>
       <!-- Чаты -->
       <section id="view-chats" class="view">
@@ -179,7 +190,7 @@
           <button class="btn" id="push-btn">🔔 Включить уведомления</button>
           <button class="btn" id="push-test">Проверить уведомление</button>
           <p class="hint" id="push-hint"></p>
-          <button class="btn danger" id="logout">Выйти на этом телефоне</button>
+          <button class="btn danger" id="logout">Отключиться / подключить другой ПК</button>
         </div>
       </section>
 

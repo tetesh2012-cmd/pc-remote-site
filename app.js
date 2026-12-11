@@ -7,6 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const state = {
   token: localStorage.getItem('pcr_token') || '',
+  base: localStorage.getItem('pcr_base') || '', // '/d/<id>' при работе через сайт
   tab: 'chats',
   sessions: [],
   current: null, // открытый чат
@@ -23,18 +24,23 @@ const state = {
 };
 
 // ---------- Вход ----------
-function tokenFromText(text) {
-  const m = String(text).match(/token=([A-Za-z0-9_-]{16,})/);
-  return m ? m[1] : /^[A-Za-z0-9_-]{16,}$/.test(text.trim()) ? text.trim() : null;
+function pairFromText(text) {
+  const t = String(text).match(/token=([A-Za-z0-9_-]{16,})/);
+  const d = String(text).match(/[#&?]d=([A-Za-z0-9_-]{12,64})/);
+  if (!t) return null;
+  return { token: t[1], base: d ? '/d/' + d[1] : '' };
+}
+function savePair(p) {
+  state.token = p.token;
+  state.base = p.base;
+  localStorage.setItem('pcr_token', p.token);
+  localStorage.setItem('pcr_base', p.base);
 }
 function readHash() {
   const h = location.hash.slice(1);
   const params = new URLSearchParams(h);
   const t = params.get('token');
-  if (t) {
-    state.token = t;
-    localStorage.setItem('pcr_token', t);
-  }
+  if (t) savePair({ token: t, base: params.get('d') ? '/d/' + params.get('d') : '' });
   const approve = params.get('approve');
   history.replaceState(null, '', location.pathname);
   return { approve };
@@ -42,11 +48,18 @@ function readHash() {
 
 // ---------- API ----------
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(state.base + path, {
     method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'),
     headers: { Authorization: 'Bearer ' + state.token, ...(opts.raw ? {} : { 'Content-Type': 'application/json' }) },
     body: opts.raw ? opts.body : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
+  if (res.status === 503) {
+    const j = await res.clone().json().catch(() => ({}));
+    if (j.offline) {
+      setOnline(false);
+      throw new Error(j.error);
+    }
+  }
   if (res.status === 401) {
     showLogin('Токен не подошёл. Открой свежую ссылку с ПК.');
     throw new Error('Нет доступа');
@@ -104,16 +117,17 @@ const confirmBox = (title, text, okLabel = 'Да', danger = false) =>
 function connect() {
   if (state.ws && state.ws.readyState <= 1) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(state.token)}`);
+  const ws = new WebSocket(`${proto}://${location.host}${state.base}/ws?token=${encodeURIComponent(state.token)}`);
   ws.binaryType = 'blob';
   state.ws = ws;
   ws.onopen = () => {
-    $('#conn').classList.add('on');
+    setOnline(true);
     if (state.screenOn) ws.send(JSON.stringify({ type: 'screen_start' }));
     refreshState();
   };
   ws.onclose = (e) => {
-    $('#conn').classList.remove('on');
+    if (state.ws !== ws) return;
+    setOnline(false);
     if (e.code === 4001) return showLogin('Токен не подошёл. Открой свежую ссылку с ПК.');
     setTimeout(connect, 1500);
   };
@@ -658,6 +672,7 @@ $('#save-settings').onclick = act(async () => {
 $('#logout').onclick = act(async () => {
   if (!(await confirmBox('Выйти?', 'Чтобы зайти снова, понадобится ссылка или QR-код с ПК.', 'Выйти', true))) return;
   localStorage.removeItem('pcr_token');
+  localStorage.removeItem('pcr_base');
   location.reload();
 });
 
@@ -698,7 +713,7 @@ $('#push-test').onclick = act(() => api('/api/push/test', { body: {} }));
 
 // Токен нужен service worker'у, чтобы кнопки «Разрешить» в уведомлении работали без открытия приложения.
 function shareTokenWithSW() {
-  navigator.serviceWorker?.ready.then((reg) => reg.active?.postMessage({ type: 'token', token: state.token }));
+  navigator.serviceWorker?.ready.then((reg) => reg.active?.postMessage({ type: 'token', token: state.token, base: state.base }));
 }
 
 // ---------- Файлы ----------
@@ -751,7 +766,7 @@ async function fileMenu(it) {
   ]);
   if (choice === 'dl') {
     const r = await api('/api/files/link', { body: { path: it.path } }).catch((e) => toast(e.message, true));
-    if (r) location.href = r.url;
+    if (r) location.href = state.base + r.url;
   } else if (choice === 'open') act(() => api('/api/open', { body: { path: it.path } }).then(() => toast('Открываю на ПК')))();
 }
 $('#files-roots').onclick = () => loadRoots();
@@ -774,17 +789,81 @@ function showLogin(msg) {
   if (msg) toast(msg, true);
 }
 $('#login-btn').onclick = () => {
-  const t = tokenFromText($('#login-input').value);
-  if (!t) return toast('Не нашёл токен в ссылке', true);
-  state.token = t;
-  localStorage.setItem('pcr_token', t);
+  const p = pairFromText($('#login-input').value);
+  if (!p) return toast('Не нашёл в ссылке данные для подключения', true);
+  savePair(p);
   start();
 };
+
+// ---------- Сканер QR ----------
+let scanStream = null;
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Не удалось загрузить сканер'));
+    document.head.appendChild(s);
+  });
+}
+async function startScan() {
+  try {
+    await loadJsQR();
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  } catch (e) {
+    return toast(e.name === 'NotAllowedError' ? 'Разреши доступ к камере' : e.message, true);
+  }
+  const video = $('#scan-video');
+  video.srcObject = scanStream;
+  $('#scanner').classList.remove('hidden');
+  await video.play().catch(() => {});
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const tick = () => {
+    if (!scanStream) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      const w = (canvas.width = Math.min(640, video.videoWidth));
+      const h = (canvas.height = Math.round((video.videoHeight / video.videoWidth) * w));
+      ctx.drawImage(video, 0, 0, w, h);
+      const code = window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' });
+      const p = code && pairFromText(code.data);
+      if (p) {
+        stopScan();
+        savePair(p);
+        if (navigator.vibrate) navigator.vibrate(60);
+        toast('Подключаюсь…');
+        return start();
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+function stopScan() {
+  scanStream?.getTracks().forEach((t) => t.stop());
+  scanStream = null;
+  $('#scanner').classList.add('hidden');
+}
+$('#scan-btn').onclick = startScan;
+$('#scan-close').onclick = stopScan;
+
+// ---------- Статус связи ----------
+let offlineTimer = null;
+function setOnline(on) {
+  $('#conn').classList.toggle('on', on);
+  clearTimeout(offlineTimer);
+  if (on) $('#offline').classList.add('hidden');
+  else offlineTimer = setTimeout(() => $('#offline').classList.remove('hidden'), 2500);
+}
 
 async function start(approveId) {
   if (!state.token) return showLogin();
   $('#login').classList.add('hidden');
   $('#app').classList.remove('hidden');
+  const old = state.ws;
+  state.ws = null;
+  old?.close();
   connect();
   shareTokenWithSW();
   showTab('chats');

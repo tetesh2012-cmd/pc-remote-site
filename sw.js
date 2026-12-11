@@ -1,7 +1,7 @@
 // Service worker: офлайн-оболочка приложения и push-уведомления с кнопками «Разрешить / Отклонить».
-const SHELL = 'pcr-shell-v1';
+const SHELL = 'pcr-shell-v2';
 const META = 'pcr-meta';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -15,7 +15,7 @@ self.addEventListener('activate', (e) => {
 // Оболочку отдаём из сети, а при отсутствии связи — из кэша. API и /dl никогда не кэшируем.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api') || url.pathname.startsWith('/dl') || url.pathname.startsWith('/ws')) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api') || url.pathname.startsWith('/d/') || url.pathname.startsWith('/dl') || url.pathname.startsWith('/ws')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
@@ -28,12 +28,17 @@ self.addEventListener('fetch', (e) => {
 });
 
 self.addEventListener('message', (e) => {
-  if (e.data?.type === 'token') caches.open(META).then((c) => c.put('/__token', new Response(e.data.token)));
+  if (e.data?.type === 'token')
+    caches.open(META).then((c) => c.put('/__token', new Response(JSON.stringify({ token: e.data.token, base: e.data.base || '' }))));
 });
 
-async function getToken() {
+async function getPair() {
   const r = await (await caches.open(META)).match('/__token');
-  return r ? r.text() : '';
+  try {
+    return r ? JSON.parse(await r.text()) : {};
+  } catch {
+    return {};
+  }
 }
 
 self.addEventListener('push', (e) => {
@@ -46,8 +51,8 @@ self.addEventListener('push', (e) => {
   const opts = {
     body: data.body,
     tag: data.tag,
-    icon: 'icons/icon-192.png',
-    badge: 'icons/icon-192.png',
+    icon: 'icon-192.png',
+    badge: 'icon-192.png',
     data,
     requireInteraction: !!data.approvalId,
     renotify: true,
@@ -64,8 +69,8 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   if (data.approvalId && (e.action === 'allow' || e.action === 'deny')) {
     e.waitUntil(
-      getToken().then((token) =>
-        fetch('/api/approvals/' + data.approvalId, {
+      getPair().then(({ token, base = '' }) =>
+        fetch(base + '/api/approvals/' + data.approvalId, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
           body: JSON.stringify({ decision: e.action }),

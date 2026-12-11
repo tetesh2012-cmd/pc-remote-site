@@ -172,3 +172,10 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
   .sheet { align-items: center; justify-content: center; }
   .sheet-body { max-width: 520px; border-radius: 18px; }
 }
+
+.login-card .or { font-size: 13px; margin: 18px 0 8px; }
+.scanner { position: fixed; inset: 0; background: #000; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner .scan-frame { position: relative; width: 64vmin; height: 64vmin; border: 3px solid #fff; border-radius: 20px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); }
+.scanner p, .scanner .btn { position: relative; color: #fff; text-align: center; }
+.offline { background: #5a2a28; color: #ffd7d3; font-size: 13px; padding: 8px 12px; text-align: center; }
